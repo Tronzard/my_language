@@ -17,10 +17,6 @@
   function readData(id) {
     try { return JSON.parse($(id).textContent) || []; } catch (e) { console.error('Could not read #' + id, e); return []; }
   }
-  var EXT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>';
-  function extLink(url) {
-    return url ? '<a class="ext" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" aria-label="Open word page">' + EXT_ICON + '</a>' : '';
-  }
   var CHECK = '<span class="check" aria-hidden="true">✓</span>';
 
   // ---------- nouns ----------
@@ -54,20 +50,19 @@
       if (!g) return;
       html += '<section class="group" id="letter-' + L.toLowerCase() + '"><h3 class="letter-head">' + L + '</h3><div class="grid">' +
         g.map(function (w) {
-          return '<div ' + card((w.article + '-' + w.noun).toLowerCase().replace(/\s+/g, '-')) + '>' + extLink(w.link) +
+          return '<div ' + card((w.article + '-' + w.noun).toLowerCase().replace(/\s+/g, '-')) + '>' +
             '<div class="word"><span class="' + artClass(w.article) + '">' + esc(w.article) + '</span><span class="blank">___</span> ' + esc(w.noun) + CHECK + '</div>' +
             '<p class="en">' + esc(w.english) + '</p>' +
             '<p class="pl"><b>Plural</b>' + (esc(w.plural) || '–') + '</p>' +
             (w.example ? '<div class="ex"><i>“' + maskedExample(w) + '”</i><span>' + esc(w.exampleEnglish) + '</span></div>' : '') +
             '</div>';
         }).join('') +
-        '</div><div class="table-wrap"><table><thead><tr><th>German</th><th>Plural</th><th>English</th><th class="x">Example</th><th></th></tr></thead><tbody>' +
+        '</div><div class="table-wrap"><table><thead><tr><th>German</th><th>Plural</th><th>English</th><th class="x">Example</th></tr></thead><tbody>' +
         g.map(function (w) {
           return '<tr><td class="w"><span class="' + artClass(w.article) + '">' + esc(w.article) + '</span> ' + esc(w.noun) + '</td>' +
             '<td class="p">' + (w.plural ? 'pl. ' + esc(w.plural) : '–') + '</td>' +
             '<td>' + esc(w.english) + '</td>' +
-            '<td class="x">' + (w.example ? '<i>“' + esc(w.example) + '”</i><span>' + esc(w.exampleEnglish) + '</span>' : '') + '</td>' +
-            '<td class="l">' + extLink(w.link) + '</td></tr>';
+            '<td class="x">' + (w.example ? '<i>“' + esc(w.example) + '”</i><span>' + esc(w.exampleEnglish) + '</span>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div></section>';
     });
     return { html: html, nav: nav };
@@ -272,6 +267,93 @@
     var t = document.getElementById(a.getAttribute('href').slice(1)); if (!t) return;
     window.scrollTo({ top: t.getBoundingClientRect().top + window.scrollY - $('bar').offsetHeight - 8, behavior: 'smooth' });
   });
+
+  // ---------- colour theme ----------
+  // The <head> applies the saved theme before paint; this only handles the picker.
+  var THEMES = ['sky', 'coffee', 'matcha', 'lavender', 'dark'];
+  var tBtn = $('theme-btn'), tMenu = $('theme-menu');
+  var tItems = [].slice.call(tMenu.querySelectorAll('button[data-theme]'));
+  var darkMQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+
+  function applyTheme(t) {
+    if (THEMES.indexOf(t) < 0) t = 'sky';
+    document.documentElement.setAttribute('data-theme', t);
+    tItems.forEach(function (b) { b.setAttribute('aria-checked', b.dataset.theme === t); });
+  }
+  function openMenu(on) {
+    tMenu.hidden = !on;
+    tBtn.setAttribute('aria-expanded', on);
+    if (on) (tMenu.querySelector('[aria-checked="true"]') || tItems[0]).focus();
+  }
+  applyTheme(document.documentElement.getAttribute('data-theme') || 'sky');
+
+  tBtn.addEventListener('click', function () { openMenu(tMenu.hidden); });
+  tMenu.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-theme]'); if (!b) return;
+    applyTheme(b.dataset.theme);
+    store.set('tl-theme', b.dataset.theme);
+    openMenu(false);
+    tBtn.focus();
+  });
+  tMenu.addEventListener('keydown', function (e) {
+    var i = tItems.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      tItems[(i + (e.key === 'ArrowDown' ? 1 : -1) + tItems.length) % tItems.length].focus();
+    } else if (e.key === 'Tab') openMenu(false);
+  });
+  document.addEventListener('click', function (e) {
+    if (!tMenu.hidden && !e.target.closest('.theme')) openMenu(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !tMenu.hidden) { openMenu(false); tBtn.focus(); }
+  });
+  window.addEventListener('storage', function (e) { if (e.key === 'tl-theme') applyTheme(store.get('tl-theme', 'sky')); });
+  // with no saved choice, follow the system light/dark setting
+  if (darkMQ && darkMQ.addEventListener) darkMQ.addEventListener('change', function (e) {
+    if (!store.get('tl-theme', null)) applyTheme(e.matches ? 'dark' : 'sky');
+  });
+
+  // ---------- people online (only works when deployed with api/presence.js) ----------
+  // Each open, visible tab pings /api/presence every 30 s; the server counts browsers seen in the last ~70 s.
+  // Opened as a local file, or deployed without the API, the badge simply stays hidden.
+  (function live() {
+    var el = $('live');
+    if (!el || !/^https?:$/.test(location.protocol) || !window.fetch) return;
+    var id = store.get('tl-id', '');
+    if (!/^[a-z0-9]{8,40}$/.test(id)) {
+      id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID().replace(/-/g, '')
+        : Math.random().toString(36).slice(2) + Date.now().toString(36);
+      store.set('tl-id', id);
+    }
+    var url = '/api/presence?id=' + id, timer = null, fails = 0, dead = false;
+
+    function ping() {
+      fetch(url, { method: 'POST', cache: 'no-store' }).then(function (r) {
+        if (r.status === 404 || r.status === 501) { dead = true; throw r; }
+        if (!r.ok) throw r;
+        return r.json();
+      }).then(function (d) {
+        fails = 0;
+        var n = Math.max(1, Number(d.online) || 0); // you are always one of them
+        $('live-n').textContent = n;
+        el.title = n === 1 ? 'Only you right now' : n + ' people on the site right now';
+        el.hidden = false;
+      }).catch(function () {
+        if (dead || ++fails >= 3) { stop(); el.hidden = true; }
+      });
+    }
+    function start() { if (timer || dead) return; ping(); timer = setInterval(ping, 30000); }
+    function stop() { clearInterval(timer); timer = null; }
+    function leave() {
+      if (!timer) return;
+      stop();
+      try { navigator.sendBeacon(url + '&leave=1'); } catch (e) {}
+    }
+    document.addEventListener('visibilitychange', function () { if (document.hidden) leave(); else start(); });
+    window.addEventListener('pagehide', leave);
+    if (!document.hidden) start();
+  })();
 
   route();
 })();

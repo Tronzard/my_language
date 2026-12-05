@@ -2,14 +2,16 @@ Tronzard's List
 ===============
 
 Files
-  index.html   the whole site: navbar, Nouns / Verbs / Rules tabs, and all data
-  style.css    styling
-  app.js       builds the lists and rule cards, search, List/Cards, jump links, saved cards
+  index.html         the whole site: navbar, Nouns / Verbs / Rules tabs, and all data
+  style.css          styling and colour themes
+  app.js             builds the lists and rule cards, search, List/Cards, jump links, saved cards,
+                     theme picker, online counter
+  api/presence.js    (optional) Vercel function behind the "online" counter in the navbar
 
-Just double-click index.html - no server needed.
+Just double-click index.html - no server needed. (The online counter only appears when deployed, see below.)
 
 Editing words
-  The data is at the end of index.html, inside two blocks:
+  The data is at the end of index.html, inside three blocks:
     <script type="application/json" id="nouns-data"> ... </script>
     <script type="application/json" id="verbs-data"> ... </script>
     <script type="application/json" id="rules-data"> ... </script>
@@ -17,7 +19,7 @@ Editing words
 
   Noun entry:
     {"article": "der", "noun": "Abflug", "plural": "die Abflüge", "english": "departure (flight)",
-     "example": "Der Abflug ist heute früh.", "exampleEnglish": "The departure is early today.", "link": ""}
+     "example": "Der Abflug ist heute früh.", "exampleEnglish": "The departure is early today."}
 
   Verb entry:
     {"infinitive": "machen", "english": "to do, to make", "type": "regular",
@@ -41,6 +43,19 @@ Editing words
 
 Links
   index.html#nouns, index.html#verbs and index.html#rules open a tab directly.
+
+Themes
+  The palette button in the navbar switches between Sky, Coffee, Matcha, Lavender (pastel) and Dark.
+  The choice is saved in the browser. With nothing chosen, the site follows the device's light/dark setting.
+  Theme colours are CSS variables at the top of style.css (:root[data-theme=...]).
+
+People online (Vercel)
+  1. Deploy the folder as it is (index.html at the root, api/presence.js inside "api").
+  2. In the Vercel dashboard: project → Storage → create/connect an Upstash Redis database (free tier is fine).
+     This adds UPSTASH_REDIS_REST_URL / _TOKEN (or KV_REST_API_URL / _TOKEN) to the project.
+  3. Redeploy. The green "N online" badge appears next to the logo.
+  Counts browsers with the site open in a visible tab during the last ~70 seconds (pings every 30 s,
+  paused while the tab is in the background). Without Redis connected the badge just stays hidden.
 
 Cards you mark as known are saved in the browser (localStorage).
 Nouns: a known card hides the article. Verbs: a known card hides hat/ist.
